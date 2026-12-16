@@ -1,0 +1,261 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil santri/pembelajar Hayya Naqra', tanda batas halaman, dan ringkasan progres belajar.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["Laki-laki", "Perempuan"]
+        },
+        "age": {
+          "type": "integer"
+        },
+        "bookmarkLevel": {
+          "type": "integer"
+        },
+        "bookmarkPage": {
+          "type": "integer"
+        },
+        "completedPages": {
+          "type": "array",
+          "description": "Daftar kode halaman selesai (maksimal 160 halaman termasuk 2 halaman ujian per jilid), misal '1-1'."
+        },
+        "dailyGoalPages": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "lastPracticeDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "teacherEmail": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "gender",
+        "age",
+        "bookmarkLevel",
+        "bookmarkPage",
+        "completedPages",
+        "dailyGoalPages",
+        "streakDays",
+        "lastPracticeDate",
+        "teacherEmail",
+        "teacherName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReadingHistoryItem": {
+      "title": "ReadingHistoryItem",
+      "description": "Catatan riwayat latihan membaca, evaluasi AI, ujian naik level, atau kuis per halaman.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "tierTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "activityType": {
+          "type": "string",
+          "enum": ["read", "ai_check", "quiz", "submission"]
+        },
+        "score": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "level",
+        "page",
+        "tierTitle",
+        "activityType",
+        "score",
+        "note",
+        "createdAt"
+      ]
+    },
+    "TeacherSubmission": {
+      "title": "TeacherSubmission",
+      "description": "Setoran bacaan atau ujian naik level online dari siswa untuk diperiksa oleh guru atau pengampu.",
+      "type": "object",
+      "properties": {
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "studentGender": {
+          "type": "string",
+          "enum": ["Laki-laki", "Perempuan"]
+        },
+        "studentAge": {
+          "type": "integer"
+        },
+        "teacherEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "level": {
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "pageTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "submissionType": {
+          "type": "string",
+          "enum": ["regular", "exam"]
+        },
+        "arabicSample": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "studentNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "aiScore": {
+          "type": "integer"
+        },
+        "aiSummary": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "audioDataUrl": {
+          "type": "string",
+          "maxLength": 260000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "reviewed", "needs_practice"]
+        },
+        "examDecision": {
+          "type": "string",
+          "enum": ["", "passed", "failed"]
+        },
+        "teacherFeedback": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "teacherGrade": {
+          "type": "string",
+          "enum": ["", "Mumtaz", "Jayyid Jiddan", "Jayyid", "Perlu Latihan"]
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentUid",
+        "studentName",
+        "studentGender",
+        "studentAge",
+        "teacherEmail",
+        "teacherName",
+        "level",
+        "page",
+        "pageTitle",
+        "submissionType",
+        "arabicSample",
+        "studentNote",
+        "aiScore",
+        "aiSummary",
+        "audioDataUrl",
+        "status",
+        "examDecision",
+        "teacherFeedback",
+        "teacherGrade",
+        "reviewedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna dan tanda batas halaman."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ReadingHistoryItem" },
+      "description": "Riwayat bacaan dan evaluasi santri."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/TeacherSubmission" },
+      "description": "Setoran bacaan dan ujian naik level online siswa ke guru/pengampu."
+    }
+  }
+}

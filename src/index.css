@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-arabic: 'Scheherazade New', 'Amiri Quran', serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.15;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Islamic geometric tile pattern subtle backdrop (non-living ornament) */
+.bg-arabesque {
+  background-image: radial-gradient(circle at 1px 1px, rgba(6, 95, 70, 0.08) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.dark .bg-arabesque {
+  background-image: radial-gradient(circle at 1px 1px, rgba(16, 185, 129, 0.1) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* Calligraphy reveal animation for Hayya Naqra' Arabic title */
+@keyframes calligraphyReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes gentleRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.animate-calligraphy {
+  animation: calligraphyReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-khatam-slow {
+  animation: gentleRotate 60s linear infinite;
+}
+
+.text-gold-shimmer {
+  background: linear-gradient(
+    110deg,
+    #065f46 0%,
+    #047857 30%,
+    #d97706 50%,
+    #047857 70%,
+    #065f46 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerSweep 6s linear infinite;
+}
+
+.dark .text-gold-shimmer {
+  background: linear-gradient(
+    110deg,
+    #34d399 0%,
+    #6ee7b7 30%,
+    #fbbf24 50%,
+    #6ee7b7 70%,
+    #34d399 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerSweep 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-calligraphy,
+  .animate-khatam-slow,
+  .text-gold-shimmer {
+    animation: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

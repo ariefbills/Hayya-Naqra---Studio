@@ -1,0 +1,222 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'ariefbills@gmail.com'
+      );
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'gender', 'age', 'bookmarkLevel', 'bookmarkPage',
+          'completedPages', 'dailyGoalPages', 'streakDays', 'lastPracticeDate',
+          'teacherEmail', 'teacherName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'gender', 'age', 'bookmarkLevel', 'bookmarkPage',
+          'completedPages', 'dailyGoalPages', 'streakDays', 'lastPracticeDate',
+          'teacherEmail', 'teacherName', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.gender in ['Laki-laki', 'Perempuan']
+        && data.age is int && data.age >= 3 && data.age <= 120
+        && data.bookmarkLevel is int && data.bookmarkLevel >= 1 && data.bookmarkLevel <= 4
+        && data.bookmarkPage is int && data.bookmarkPage >= 1 && data.bookmarkPage <= 40
+        && data.completedPages is list && data.completedPages.size() <= 160
+        && (data.completedPages.size() == 0 || (data.completedPages[0] is string && data.completedPages[0].size() <= 12))
+        && data.dailyGoalPages is int && data.dailyGoalPages >= 1 && data.dailyGoalPages <= 40
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000
+        && data.lastPracticeDate is string && data.lastPracticeDate.size() <= 20
+        && data.teacherEmail is string && data.teacherEmail.size() <= 150
+        && data.teacherName is string && data.teacherName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ReadingHistoryItem
+    function isValidHistoryItem(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'level', 'page', 'tierTitle', 'activityType', 'score', 'note', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'level', 'page', 'tierTitle', 'activityType', 'score', 'note', 'createdAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.level is int && data.level >= 1 && data.level <= 4
+        && data.page is int && data.page >= 1 && data.page <= 40
+        && data.tierTitle is string && data.tierTitle.size() >= 1 && data.tierTitle.size() <= 120
+        && data.activityType in ['read', 'ai_check', 'quiz', 'submission']
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.note is string && data.note.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: TeacherSubmission
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'studentUid', 'studentName', 'studentGender', 'studentAge',
+          'teacherEmail', 'teacherName', 'level', 'page', 'pageTitle',
+          'submissionType', 'arabicSample', 'studentNote', 'aiScore', 'aiSummary',
+          'audioDataUrl', 'status', 'examDecision', 'teacherFeedback', 'teacherGrade',
+          'reviewedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentUid', 'studentName', 'studentGender', 'studentAge',
+          'teacherEmail', 'teacherName', 'level', 'page', 'pageTitle',
+          'submissionType', 'arabicSample', 'studentNote', 'aiScore', 'aiSummary',
+          'audioDataUrl', 'status', 'examDecision', 'teacherFeedback', 'teacherGrade',
+          'reviewedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+        && data.studentGender in ['Laki-laki', 'Perempuan']
+        && data.studentAge is int && data.studentAge >= 3 && data.studentAge <= 120
+        && data.teacherEmail is string && data.teacherEmail.size() >= 3 && data.teacherEmail.size() <= 150
+        && data.teacherName is string && data.teacherName.size() <= 100
+        && data.level is int && data.level >= 1 && data.level <= 4
+        && data.page is int && data.page >= 1 && data.page <= 40
+        && data.pageTitle is string && data.pageTitle.size() >= 1 && data.pageTitle.size() <= 150
+        && data.submissionType in ['regular', 'exam']
+        && data.arabicSample is string && data.arabicSample.size() <= 500
+        && data.studentNote is string && data.studentNote.size() <= 500
+        && data.aiScore is int && data.aiScore >= 0 && data.aiScore <= 100
+        && data.aiSummary is string && data.aiSummary.size() <= 600
+        && data.audioDataUrl is string && data.audioDataUrl.size() <= 260000
+        && data.status in ['pending', 'reviewed', 'needs_practice']
+        && data.examDecision in ['', 'passed', 'failed']
+        && data.teacherFeedback is string && data.teacherFeedback.size() <= 1000
+        && data.teacherGrade in ['', 'Mumtaz', 'Jayyid Jiddan', 'Jayyid', 'Perlu Latihan']
+        && data.reviewedByUid is string && data.reviewedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'gender', 'age', 'bookmarkLevel', 'bookmarkPage',
+          'completedPages', 'dailyGoalPages', 'streakDays', 'lastPracticeDate',
+          'teacherEmail', 'teacherName', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Subcollection: Reading History (Master Gate checks parent /users/{userId})
+      match /history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(historyId)
+          && isOwner(userId)
+          && isValidHistoryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Submissions Collection (Student <-> Teacher)
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isVerifiedUser() && (
+        existing().studentUid == request.auth.uid ||
+        existing().teacherEmail == request.auth.token.email ||
+        isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.studentUid == request.auth.uid ||
+        resource.data.teacherEmail == request.auth.token.email ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidSubmission(incoming())
+        && incoming().studentUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().examDecision == ''
+        && incoming().teacherFeedback == ''
+        && incoming().teacherGrade == ''
+        && incoming().reviewedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isValidId(submissionId)
+        && isVerifiedUser()
+        && isValidSubmission(incoming())
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            // Tier 1: Assigned teacher review action (locked once status == 'reviewed')
+            existing().status != 'reviewed'
+            && existing().teacherEmail == request.auth.token.email
+            && incoming().status in ['reviewed', 'needs_practice']
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'examDecision', 'teacherFeedback', 'teacherGrade', 'reviewedByUid', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(submissionId) && isVerifiedUser() && (
+        (existing().studentUid == request.auth.uid && existing().status == 'pending') ||
+        isAdmin()
+      );
+    }
+  }
+}

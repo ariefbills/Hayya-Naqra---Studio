@@ -1,0 +1,6 @@
+{
+  "name": "Hayya Naqra' - Belajar Membaca Iqra' & Al-Qur'an",
+  "description": "Aplikasi belajar membaca huruf hijaiyah hingga Al-Qur'an dalam 4 Jilid (120 halaman) terinspirasi metode Iqra' & Qiraati, dilengkapi audio pelafalan, rekam & koreksi bacaan AI, tanda batas halaman, dan setoran online ke guru. Karya Rumah Aplikasi Arief.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

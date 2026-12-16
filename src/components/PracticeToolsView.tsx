@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { CheckCircle2, HelpCircle, Loader2, Volume2, XCircle } from 'lucide-react';
 import { HIJAIYAH_LETTERS, QUIZ_QUESTIONS } from '../data/curriculum';
 import { HijaiyahLetter } from '../types/curriculum';
+import { postJson } from '../lib/api';
 
 interface PracticeToolsViewProps {
   onLogQuizActivity: (level: 1 | 2 | 3 | 4, score: number, note: string) => Promise<void>;
@@ -40,14 +41,13 @@ export function PracticeToolsView({ onLogQuizActivity }: PracticeToolsViewProps)
     try {
       let dataUrl = audioCacheRef.current.get(arabicText);
       if (!dataUrl) {
-        const resp = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ arabicText, level: 1 }),
-        });
-        const json = (await resp.json()) as { audioBase64?: string; mimeType?: string; error?: string };
-        if (!resp.ok || !json.audioBase64) {
-          throw new Error(json.error || 'Gagal memutar suara huruf.');
+        const json = await postJson<{ audioBase64?: string; mimeType?: string }>(
+          '/api/tts',
+          { arabicText, level: 1 },
+          'Gagal memutar suara huruf.'
+        );
+        if (!json.audioBase64) {
+          throw new Error('Audio pelafalan tidak tersedia dari server.');
         }
         dataUrl = `data:${json.mimeType || 'audio/wav'};base64,${json.audioBase64}`;
         audioCacheRef.current.set(arabicText, dataUrl);

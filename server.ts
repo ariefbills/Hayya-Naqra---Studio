@@ -35,9 +35,34 @@ function ensureClients() {
   return cachedClients;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(timeoutMessage)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function parseModelJson(raw: string): unknown {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -61,36 +86,45 @@ async function startServer() {
         .trim()
         .slice(0, 400);
 
+      if (!cleanedArabic) {
+        res.status(400).json({ error: 'Teks Arab tidak valid untuk dilafalkan.' });
+        return;
+      }
+
       const { audioAi } = ensureClients();
       const speedNote =
         level === 1
           ? 'Clear, slow, crisp Arabic Quranic teacher pronouncing each short Fathah syllable distinctly without stretching.'
           : 'Clear, measured, tartil Arabic Quranic teacher pronouncing the letters and tajwid accurately.';
 
-      const interaction = await audioAi.interactions.create({
-        model: 'gemini-3.8-flash-lite-tts',
-        input: [
-          {
-            type: 'text',
-            text: cleanedArabic,
-            annotations: [
+      const interaction = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.8-flash-lite-tts',
+          input: [
+            {
+              type: 'text',
+              text: cleanedArabic,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: speedNote,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
               {
-                type: 'speech_metadata',
-                style: speedNote,
+                voice: 'Charon',
               },
             ],
           },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [
-            {
-              voice: 'Charon',
-            },
-          ],
-        },
-        store: false,
-      });
+          store: false,
+        }),
+        25000,
+        'Permintaan audio pelafalan melebihi batas waktu. Silakan coba lagi.'
+      );
 
       const audioData = interaction.output_audio?.data;
       if (!audioData) {
@@ -109,7 +143,7 @@ async function startServer() {
     }
   });
 
-  // Evaluate student voice recitation against target Iqra page
+  // Evaluate student voice recitation against target page
   app.post('/api/evaluate-recitation', async (req, res) => {
     try {
       const { audioBase64, mimeType, targetArabic, targetLatin, level, pageNumber, pageTitle } =
@@ -128,94 +162,157 @@ async function startServer() {
         return;
       }
 
-      const { ai } = ensureClients();
+      const { ai, audioAi } = ensureClients();
+      const normalizedMime = mimeType.split(';')[0].trim() || 'audio/webm';
 
-      const prompt = `Anda adalah Guru/Ustadz pengampu metode Iqra' & Qiraati yang ramah, teliti, dan ahli Tajwid serta Makharijul Huruf.
+      // Step 1: Fast speech transcription using dedicated audioAi (v1beta)
+      const transcriptionRes = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.5-transcribe',
+          input: [
+            {
+              type: 'audio',
+              mime_type: normalizedMime,
+              data: audioBase64,
+            },
+            {
+              type: 'text',
+              text: 'Transkripsikan bacaan huruf hijaiyah atau ayat Arab yang terdengar dalam audio ini dengan tepat. Jika tidak ada suara bacaan yang terdengar, kembalikan teks kosong.',
+            },
+          ],
+          store: false,
+        }),
+        20000,
+        'Proses pembacaan rekaman suara melebihi batas waktu. Silakan rekam ulang lebih singkat.'
+      );
+
+      const heardText = transcriptionRes.output_text?.trim() || '';
+      if (!heardText) {
+        res.json({
+          isCorrect: false,
+          accuracyScore: 0,
+          heardTranscription: '(Tidak terdengar suara bacaan yang jelas)',
+          makhrajFeedback:
+            'Suara bacaan belum terdengar jelas pada rekaman. Pastikan mikrofon aktif dan dekat dengan sumber suara.',
+          harakatTajwidFeedback:
+            'Belum dapat menilai panjang-pendek harakat karena audio terlalu pelan atau hening.',
+          encouragement:
+            'Silakan ulangi rekaman dengan suara yang jelas dan lantang agar dapat dikoreksi.',
+        });
+        return;
+      }
+
+      // Step 2: Fast structured tajwid & makhraj evaluation
+      const prompt = `Anda adalah Guru/Ustadz pengampu bacaan Al-Qur'an yang ramah, teliti, dan ahli Tajwid serta Makharijul Huruf.
 Siswa sedang berlatih:
 - Jilid: ${level || 1}, Halaman: ${pageNumber || 1} (${pageTitle || ''})
 - Teks Arab Target: ${targetArabic}
 - Panduan Latin: ${targetLatin || '-'}
+- Hasil Transkripsi Suara Siswa yang Terdengar: "${heardText}"
 
-Dengarkan rekaman suara siswa pada lampiran audio ini dengan cermat.
-Evaluasi:
-1. Apakah bacaan siswa sesuai dengan teks Arab target? (Jujur berdasarkan suara yang benar-benar terdengar; jika audio sunyi/tidak jelas/berbeda jauh, beri skor rendah dan jelaskan).
-2. Ketepatan Makharijul Huruf (kejelasan huruf seperti ع vs ا, ح vs هـ, ص vs س, ق vs ك, ث/ذ/ظ).
-3. Ketepatan Harakat & Tajwid (pendek 1 ketukan pada Jilid 1, panjang 2 harakat Mad Thabi'i pada Jilid 2, Qalqalah/Sukun/Ghunnah pada Jilid 3, Mad Far'i/Waqaf pada Jilid 4).
+Evaluasi hasil bacaan siswa tersebut dibandingkan dengan teks target:
+1. Apakah bacaan siswa sesuai dengan teks Arab target? Berikan skor 0-100 secara objektif (skor >= 75 dianggap lulus/benar).
+2. Evaluasi Makharijul Huruf (ketepatan bunyi huruf seperti ع vs ا, ح vs هـ, ص vs س, ق vs ك, ث/ذ/ظ).
+3. Evaluasi Harakat & Tajwid sesuai tingkat Jilid ${level || 1} (pendek 1 ketukan pada Jilid 1, panjang 2 harakat Mad Thabi'i pada Jilid 2, Qalqalah/Sukun/Ghunnah pada Jilid 3, Mad Far'i/Waqaf pada Jilid 4).
 Berikan umpan balik dalam Bahasa Indonesia yang santun, jelas, dan memotivasi.`;
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
-        system_instruction:
-          'Berikan penilaian bacaan Iqra/Al-Quran secara akurat, objektif, dan mendidik dalam Bahasa Indonesia berdasarkan audio yang diunggah.',
-        input: [
-          {
-            type: 'audio',
-            mime_type: mimeType,
-            data: audioBase64,
-          },
-          {
+      const evaluationRes = await withTimeout(
+        ai.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          system_instruction:
+            'Berikan penilaian bacaan Al-Quran secara akurat, objektif, ringkas, dan mendidik dalam Bahasa Indonesia.',
+          input: prompt,
+          response_format: {
             type: 'text',
-            text: prompt,
-          },
-        ],
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              isCorrect: {
-                type: 'boolean',
-                description: 'True jika bacaan sudah cukup baik dan dapat lanjut (skor >= 75).',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                isCorrect: {
+                  type: 'boolean',
+                  description: 'True jika bacaan sudah cukup baik dan dapat lanjut (skor >= 75).',
+                },
+                accuracyScore: {
+                  type: 'integer',
+                  description: 'Skor ketepatan bacaan dari 0 sampai 100.',
+                },
+                heardTranscription: {
+                  type: 'string',
+                  description: 'Apa yang terdengar dibaca oleh siswa (tulisan Arab atau Latin singkat).',
+                },
+                makhrajFeedback: {
+                  type: 'string',
+                  description: 'Koreksi atau apresiasi mengenai makharijul huruf.',
+                },
+                harakatTajwidFeedback: {
+                  type: 'string',
+                  description: 'Koreksi atau apresiasi mengenai panjang-pendek harakat dan tajwid.',
+                },
+                encouragement: {
+                  type: 'string',
+                  description: 'Pesan motivasi singkat yang hangat dari pengampu.',
+                },
               },
-              accuracyScore: {
-                type: 'integer',
-                description: 'Skor ketepatan bacaan dari 0 sampai 100.',
-              },
-              heardTranscription: {
-                type: 'string',
-                description: 'Apa yang terdengar dibaca oleh siswa (tulisan Arab atau Latin singkat).',
-              },
-              makhrajFeedback: {
-                type: 'string',
-                description: 'Koreksi atau apresiasi mengenai makharijul huruf.',
-              },
-              harakatTajwidFeedback: {
-                type: 'string',
-                description: 'Koreksi atau apresiasi mengenai panjang-pendek harakat dan tajwid.',
-              },
-              encouragement: {
-                type: 'string',
-                description: 'Pesan motivasi singkat yang hangat dari pengampu.',
-              },
+              required: [
+                'isCorrect',
+                'accuracyScore',
+                'heardTranscription',
+                'makhrajFeedback',
+                'harakatTajwidFeedback',
+                'encouragement',
+              ],
             },
-            required: [
-              'isCorrect',
-              'accuracyScore',
-              'heardTranscription',
-              'makhrajFeedback',
-              'harakatTajwidFeedback',
-              'encouragement',
-            ],
           },
-        },
-        store: false,
-      });
+          store: false,
+        }),
+        20000,
+        'Proses penilaian bacaan melebihi batas waktu. Silakan coba lagi.'
+      );
 
-      const raw = interaction.output_text?.trim();
+      const raw = evaluationRes.output_text?.trim();
       if (!raw) {
         res.status(502).json({ error: 'Respons koreksi tidak diterima dari AI.' });
         return;
       }
 
-      const parsed = JSON.parse(raw);
-      res.json(parsed);
+      try {
+        const parsed = parseModelJson(raw);
+        res.json(parsed);
+      } catch {
+        res.status(502).json({ error: 'Format hasil koreksi dari AI tidak valid. Silakan coba lagi.' });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal mengevaluasi rekaman bacaan.';
       console.error('Evaluate error:', message);
       res.status(500).json({ error: message });
     }
   });
+
+  // Ensure unknown /api/* routes always return JSON
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
+  // Ensure Express body-parser or middleware errors on /api return JSON
+  app.use(
+    (
+      err: Error & { status?: number; type?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api')) {
+        const status = err.status || (err.type === 'entity.too.large' ? 413 : 400);
+        const msg =
+          err.type === 'entity.too.large'
+            ? 'Ukuran rekaman audio terlalu besar. Silakan rekam lebih singkat.'
+            : err.message || 'Permintaan API tidak valid.';
+        res.status(status).json({ error: msg });
+        return;
+      }
+      next(err);
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

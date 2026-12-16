@@ -23,6 +23,7 @@ import {
   LevelExamSummary,
 } from '../data/curriculum';
 import { RecitationEvaluation, UserProfile } from '../types/curriculum';
+import { postJson } from '../lib/api';
 import { BookmarkRibbonSVG } from './GeometricOrnament';
 
 interface IqraLessonWorkspaceProps {
@@ -150,18 +151,12 @@ export function IqraLessonWorkspace({
       const cacheKey = `${level}:${arabicText}`;
       let dataUrl = audioCacheRef.current.get(cacheKey);
       if (!dataUrl) {
-        const resp = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ arabicText, level }),
-        });
-        const json = (await resp.json()) as {
+        const json = await postJson<{
           audioBase64?: string;
           mimeType?: string;
-          error?: string;
-        };
-        if (!resp.ok || !json.audioBase64) {
-          throw new Error(json.error || 'Gagal memuat suara pelafalan.');
+        }>('/api/tts', { arabicText, level }, 'Gagal memuat suara pelafalan.');
+        if (!json.audioBase64) {
+          throw new Error('Audio pelafalan tidak tersedia dari server.');
         }
         dataUrl = `data:${json.mimeType || 'audio/wav'};base64,${json.audioBase64}`;
         audioCacheRef.current.set(cacheKey, dataUrl);
@@ -277,10 +272,9 @@ export function IqraLessonWorkspace({
         .map((r) => r.map((t) => t.latin).join(' | '))
         .join(' / ');
 
-      const resp = await fetch('/api/evaluate-recitation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const json = await postJson<RecitationEvaluation>(
+        '/api/evaluate-recitation',
+        {
           audioBase64: recordedBase64,
           mimeType: recordedMimeType,
           targetArabic: currentPage.recitationSample,
@@ -288,13 +282,9 @@ export function IqraLessonWorkspace({
           level,
           pageNumber,
           pageTitle: currentPage.title,
-        }),
-      });
-
-      const json = (await resp.json()) as RecitationEvaluation & { error?: string };
-      if (!resp.ok) {
-        throw new Error(json.error || 'Gagal mengevaluasi bacaan.');
-      }
+        },
+        'Gagal mengevaluasi bacaan.'
+      );
       setEvalResult(json);
       if (json.isCorrect) {
         await onMarkCompleted(

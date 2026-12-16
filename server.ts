@@ -51,6 +51,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string)
   });
 }
 
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('429') || msg.includes('503') || msg.includes('RESOURCE_EXHAUSTED')) {
+      await new Promise((r) => setTimeout(r, 900));
+      return await fn();
+    }
+    throw err;
+  }
+}
+
 function parseModelJson(raw: string): unknown {
   const cleaned = raw
     .trim()
@@ -97,33 +110,35 @@ async function startServer() {
           ? 'Clear, slow, crisp Arabic Quranic teacher pronouncing each short Fathah syllable distinctly without stretching.'
           : 'Clear, measured, tartil Arabic Quranic teacher pronouncing the letters and tajwid accurately.';
 
-      const interaction = await withTimeout(
-        audioAi.interactions.create({
-          model: 'gemini-3.8-flash-lite-tts',
-          input: [
-            {
-              type: 'text',
-              text: cleanedArabic,
-              annotations: [
+      const interaction = await withRetry(() =>
+        withTimeout(
+          audioAi.interactions.create({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [
+              {
+                type: 'text',
+                text: cleanedArabic,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: speedNote,
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [
                 {
-                  type: 'speech_metadata',
-                  style: speedNote,
+                  voice: 'Charon',
                 },
               ],
             },
-          ],
-          response_format: { type: 'audio' },
-          generation_config: {
-            speech_config: [
-              {
-                voice: 'Charon',
-              },
-            ],
-          },
-          store: false,
-        }),
-        25000,
-        'Permintaan audio pelafalan melebihi batas waktu. Silakan coba lagi.'
+            store: false,
+          }),
+          25000,
+          'Permintaan audio pelafalan melebihi batas waktu. Silakan coba lagi.'
+        )
       );
 
       const audioData = interaction.output_audio?.data;
